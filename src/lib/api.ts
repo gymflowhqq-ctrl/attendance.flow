@@ -194,10 +194,20 @@ export interface ClassDirectory {
 }
 
 function buildDirectory(rawClasses: RawClass[], rawSections: RawSection[]): ClassDirectory {
-  const classes = rawSections.map((sec) => {
-    const cls = rawClasses.find((c) => c.id === sec.class_id)!;
-    return { id: cls.id, name: cls.name, sectionId: sec.id, section: sec.section, classTeacher: cls.class_teacher ?? '', room: cls.room ?? '' };
-  });
+  // One entry per class-section pair, but EVERY class gets at least one entry
+  // (with an empty section) so classes that have no sections yet still appear
+  // in lists and dropdowns.
+  const classes: ClassDirectory['classes'] = [];
+  for (const cls of rawClasses) {
+    const secs = rawSections.filter((s) => s.class_id === cls.id);
+    if (secs.length === 0) {
+      classes.push({ id: cls.id, name: cls.name, sectionId: '', section: '', classTeacher: cls.class_teacher ?? '', room: cls.room ?? '' });
+    } else {
+      for (const sec of secs) {
+        classes.push({ id: cls.id, name: cls.name, sectionId: sec.id, section: sec.section, classTeacher: cls.class_teacher ?? '', room: cls.room ?? '' });
+      }
+    }
+  }
   return {
     classes,
     className: (id) => classes.find((c) => c.id === id)?.name ?? id,

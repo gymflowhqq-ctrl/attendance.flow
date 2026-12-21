@@ -105,12 +105,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const dir = api.dirRef.value;
       const classList: ClassInfo[] = [];
       for (const entry of dir?.classes ?? []) {
-        let info = classList.find((c) => c.name === entry.name);
+        let info = classList.find((c) => c.id === entry.id);
         if (!info) {
           info = { id: entry.id, name: entry.name, sections: [], classTeacher: entry.classTeacher, room: entry.room, studentCount: 0 };
           classList.push(info);
         }
-        info.sections.push(entry.section);
+        if (entry.section) info.sections.push(entry.section);
         info.studentCount += studentRows.filter((s) => s.className === entry.name && s.section === entry.section && s.status === 'active').length;
       }
       setClasses(classList);
