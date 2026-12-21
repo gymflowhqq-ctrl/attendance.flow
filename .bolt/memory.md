@@ -2,34 +2,33 @@
 
 ## Product intent & audience
 
-- AcademyFlow: school/academy management app (Classes, Students, Sections, Fees, Attendance, archiving). Imported from GitHub repo `abdulhadii6238-cpu/acadmy..flowwe`, `main` branch — user is continuing an existing app, not building fresh.
-- Architecture: Vite React frontend + Cloudflare Worker API + D1 database (migrations in repo) with token-based auth and Administrator role checks.
+- AcademyFlow: school/academy management app (Classes, Students/Admissions, Sections, Fees, Attendance with verification workflow, archiving). Continued from existing repo `abdulhadii6238-cpu/acadmy..flowwe` (`main`) — not a fresh build.
+- Architecture: Vite React frontend + Cloudflare Worker API + D1 database (migrations in repo), token-based auth with Administrator role checks.
+- Attendance is used by attendance staff across all classes/sections, including future Grade 9/10.
 
 ## Brand personality & voice
 
-- No brand/voice context observed yet.
+- No brand/voice context expressed by the user.
 
 ## Visual design & UX direction
 
-- Preserve existing UI as-is; no design direction expressed by the user.
+- Preserve existing UI as-is; no design direction expressed. Interactions follow existing patterns (tabbed page layout, dropdown selectors, submit dialogs with lock/verification hand-off).
 
 ## Decisions, constraints & rationale
 
-- Do not create new projects, redesign, or rewrite existing features; preserve all frontend, Worker, API, auth, and database integration code.
-- Do not modify/delete existing database or production data. Do not deploy to Cloudflare automatically — deploys only on explicit user request.
-- Keep changes minimal (credit-conscious workflow).
-- Git blocked in workspace; imports via repo archive download.
-- Blank-screen fix (resolved): Cloudflare Vite plugin made dev mode serve via workerd, unreachable through Bolt Preview proxy. Fix: run plugin only for production builds; dev serves normally with `/api` proxied to the deployed Worker.
-- Dev routes same-origin `/api` to the existing deployed Worker — Bolt Preview talks to the live backend.
-- **Class/Section "Not Found" fix (resolved):** project code was already correct — frontend paths (`POST /api/classes`, `POST /api/class-sections`), payloads, auth, admin checks, and D1 `DB` binding all matched. Root cause: the deployed Worker is an outdated build missing those creation routes (unauthenticated 404 before auth check = missing route, while later-added fee/archive routes return 401). No code changes needed.
-- **Deployment blocked on missing Cloudflare auth (latest state):** user explicitly requested redeploy of the existing Worker. `wrangler whoami` reports not authenticated; no API token in workspace env, no saved Cloudflare credentials. Stopped per user instruction — nothing deployed or modified. Told user the fix: provide a `CLOUDFLARE_API_TOKEN` secret (edit Workers + D1 permissions on the owning account, optionally `CLOUDFLARE_ACCOUNT_ID`); interactive `wrangler login` isn't feasible in sandbox.
-- Live Worker URL: `academyflow-api.attendance-flow.workers.dev`. Deploy plan on auth: run existing deploy command from worker directory, keep existing Worker name and D1 binding, then verify `POST /api/classes` and `POST /api/class-sections` no longer return unauthenticated 404.
-- Live DB migrations (including `archived` columns) already applied; no new DB or migration changes.
-- Health: typecheck and production build pass; login API verified (401 on fake credentials). Real staff credentials needed for actual login.
+- Do not create new projects, redesign, or rewrite existing features; preserve frontend, Worker, API, auth, and DB integration code. Minimal, credit-conscious changes only.
+- Do not modify/delete existing database or production data; no auto-deploys — deploy only on explicit request. No fake/demo classes, students, or data.
+- Git blocked in workspace; repo imported via archive download.
+- Blank-screen fix (resolved): run Cloudflare Vite plugin only for production builds; dev serves normally with `/api` proxied to the deployed Worker (same-origin `/api` → live backend for Bolt Preview).
+- Class/Section "Not Found" fix (resolved): code was correct; root cause was outdated deployed Worker missing creation routes. Live Worker: `academyflow-api.attendance-flow.workers.dev`. Deploy blocked on missing Cloudflare auth — user must supply a `CLOUDFLARE_API_TOKEN` secret (optionally `CLOUDFLARE_ACCOUNT_ID`); interactive `wrangler login` not feasible in sandbox. On auth: deploy from worker dir keeping Worker name and D1 binding, then verify `POST /api/classes` and `POST /api/class-sections` no longer 404.
+- Live DB migrations (incl. `archived` columns) already applied.
+- **Attendance fix (latest):** Attendance page had derived class/section dropdowns from enrolled students only, with hardcoded `Grade 6`/`A` defaults — empty dropdowns, invisible new classes, missing new admittees. Rewired selectors to the live class directory (same D1 data as Classes page): dynamic class + filtered section selectors, auto-select first available, "Select a class" prompt when empty, roster = active students of exact class+section sorted by roll, refreshed after each admission. Mark All Present, individual toggles, Quick Entry, Submit with lock, and verification workflow all operate on the selection; History tab section filter now lists real sections. No other pages/records touched.
+- Health: typecheck and production build pass; login API verified (401 on fake credentials).
 - Global user instructions exist in `.bolt/prompt` (not duplicated here).
 
 ## Open questions & assumptions
 
-- Waiting on user to supply a Cloudflare API token; once present, run deploy + route verification.
-- Login page rendering in Preview after blank-screen fix not yet confirmed by user.
-- Exact full feature set and data model not yet deeply inspected.
+- Awaiting Cloudflare API token to deploy updated Worker + verify creation routes.
+- Login page rendering in Preview not yet user-confirmed; real staff credentials needed for live login test.
+- User has not yet confirmed the Attendance fix works against live data (esp. multi-class/section selection and new admittees appearing).
+- Full feature set/data model not deeply inspected.

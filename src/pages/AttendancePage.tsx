@@ -49,11 +49,13 @@ function SubmitConfirm({ date, className, section, counts, onCancel, onConfirm }
 }
 
 export function AttendancePage() {
-  const { students, attendance, sessions, settings, today, fees, setMark, markAllForGroup, isSessionSubmitted, submitSession } = useApp();
+  const { students, classes, attendance, sessions, settings, today, fees, setMark, markAllForGroup, isSessionSubmitted, submitSession } = useApp();
   const [tab, setTab] = useState<Tab>('mark');
   const [date, setDate] = useState(today);
-  const [className, setClassName] = useState('Grade 6');
-  const [section, setSection] = useState('A');
+  // No hardcoded defaults: the selection starts empty and fills from the live
+  // class directory once it loads.
+  const [className, setClassName] = useState('');
+  const [section, setSection] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [historyDate, setHistoryDate] = useState('all');
   const [historyClass, setHistoryClass] = useState('all');
@@ -67,19 +69,26 @@ export function AttendancePage() {
   >(null);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
-  const classOptions = useMemo(() => [...new Set(students.map((s) => s.className))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [students]);
-  const sectionOptions = useMemo(
-    () => [...new Set(students.filter((s) => s.className === className).map((s) => s.section))].sort(),
-    [students, className]
+  // Class and section options come from the live class directory, not from
+  // enrolled students — a class with no students yet must still be selectable.
+  const classOptions = useMemo(
+    () => classes.map((c) => ({ value: c.name, label: c.name })),
+    [classes]
   );
-  const activeSection = sectionOptions.includes(section) ? section : sectionOptions[0] ?? 'A';
+  const sectionOptions = useMemo(() => {
+    const cls = classes.find((c) => c.name === className);
+    return (cls?.sections ?? []).slice().sort();
+  }, [classes, className]);
+  // Keep the selection valid when the directory loads or the class changes.
+  const activeClass = classOptions.some((c) => c.value === className) ? className : classOptions[0]?.value ?? '';
+  const activeSection = sectionOptions.includes(section) ? section : sectionOptions[0] ?? '';
 
   // Only enrolled (active) students in the selected class + section appear.
   const roster = useMemo(
     () => students
-      .filter((s) => s.className === className && s.section === activeSection && s.status === 'active')
+      .filter((s) => s.className === activeClass && s.section === activeSection && s.status === 'active')
       .sort((a, b) => a.rollNumber.localeCompare(b.rollNumber)),
-    [students, className, activeSection]
+    [students, activeClass, activeSection]
   );
 
   const counts = useMemo(() => {
@@ -93,7 +102,7 @@ export function AttendancePage() {
     return { present, absent, unmarked };
   }, [roster, attendance, date]);
 
-  const submitted = isSessionSubmitted(date, className, activeSection);
+  const submitted = isSessionSubmitted(date, activeClass, activeSection);
   const rosterIds = roster.map((r) => r.id);
 
   // Current month's fee status per student, shown alongside marking.
@@ -114,8 +123,17 @@ export function AttendancePage() {
 
   const sessionDates = useMemo(() => [...new Set(sessions.map((s) => s.date))].sort().reverse(), [sessions]);
 
+  // Sections offered in the History filter: those of the chosen class, or all
+  // sections across the directory when "All Classes" is selected.
+  const historySectionOptions = useMemo(() => {
+    const source = historyClass === 'all'
+      ? classes.flatMap((c) => c.sections)
+      : classes.find((c) => c.name === historyClass)?.sections ?? [];
+    return [...new Set(source)].sort();
+  }, [classes, historyClass]);
+
   const doSubmit = () => {
-    submitSession(date, className, activeSection, roster.length);
+    submitSession(date, activeClass, activeSection, roster.length);
     setConfirming(false);
     setJustSubmitted(true);
   };
@@ -137,19 +155,19 @@ export function AttendancePage() {
     const roll = raw.trim();
     if (!roll) return;
     if (submitted) {
-      setQuickFeedback({ kind: 'error', message: `Attendance for ${className} · Section ${activeSection} on ${date} is already submitted and locked.` });
+      setQuickFeedback({ kind: 'error', message: `Attendance for ${activeClass} · Section ${activeSection} on ${date} is already submitted and locked.` });
       setQuickRoll('');
       return;
     }
     // Roll numbers are unique across the academy, so match on the trimmed value.
     const matches = roster.filter((s) => s.rollNumber === roll);
     if (matches.length === 0) {
-      const inClass = students.find((s) => s.rollNumber === roll && s.className === className && s.section !== activeSection);
+      const inClass = students.find((s) => s.rollNumber === roll && s.className === activeClass && s.section !== activeSection);
       setQuickFeedback({
         kind: 'error',
         message: inClass
-          ? `Roll ${roll} exists in ${className} but not in Section ${activeSection}. Switch section and try again.`
-          : `No student with Roll ${roll} in ${className} · Section ${activeSection}. Check the number and try again.`,
+          ? `Roll ${roll} exists in ${activeClass} but not in Section ${activeSection}. Switch section and try again.`
+          : `No student with Roll ${roll} in ${activeClass} · Section ${activeSection}. Check the number and try again.`,
       });
       setQuickRoll('');
       quickInputRef.current?.focus();
@@ -204,7 +222,7 @@ export function AttendancePage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Class</label>
-                <Select value={className} onChange={(v) => setClassName(v)} options={classOptions.map((c) => ({ value: c, label: c }))} />
+                <Select value={activeClass} onChange={(v) => { setClassName(v); setSection(''); }} options={classOptions} />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Section</label>
@@ -232,7 +250,7 @@ export function AttendancePage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  {className} · Section {activeSection}
+                  {activeClass ? `${activeClass} · Section ${activeSection}` : 'Select a class and section'}
                   {submitted && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 ring-1 ring-inset ring-emerald-600/20"><Lock className="h-3 w-3" /> Submitted</span>}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">{roster.length} enrolled students · {date}</p>
@@ -302,7 +320,7 @@ export function AttendancePage() {
               <div className="flex items-start gap-2 border-t border-slate-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                  Attendance for {className} · Section {activeSection} on {date} is submitted and locked.
+                  Attendance for {activeClass} · Section {activeSection} on {date} is submitted and locked.
                   Students recorded as absent are now <span className="font-semibold">Absent Candidates</span> only;
                   they enter the verification queue after the configured deadline ({settings.attendanceDeadline} + {settings.deadlineGraceMinutes} min grace).
                 </p>
@@ -335,7 +353,7 @@ export function AttendancePage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Class</label>
-                <Select value={className} onChange={(v) => setClassName(v)} options={classOptions.map((c) => ({ value: c, label: c }))} />
+                <Select value={activeClass} onChange={(v) => { setClassName(v); setSection(''); }} options={classOptions} />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Section</label>
@@ -367,7 +385,7 @@ export function AttendancePage() {
                   {submitted && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 ring-1 ring-inset ring-emerald-600/20"><Lock className="h-3 w-3" /> Submitted</span>}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {className} · Section {activeSection} · {date} — each Enter marks one student Present.
+                  {activeClass ? `${activeClass} · Section ${activeSection}` : 'Select a class'} · {date} — each Enter marks one student Present.
                 </p>
               </div>
             </div>
@@ -436,11 +454,11 @@ export function AttendancePage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Class</label>
-                <Select value={historyClass} onChange={(v) => setHistoryClass(v)} options={[{ value: 'all', label: 'All Classes' }, ...classOptions.map((c) => ({ value: c, label: c }))]} />
+                <Select value={historyClass} onChange={(v) => { setHistoryClass(v); setHistorySection('all'); }} options={[{ value: 'all', label: 'All Classes' }, ...classOptions.map((c) => ({ value: c.value, label: c.label }))]} />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Section</label>
-                <Select value={historySection} onChange={setHistorySection} options={[{ value: 'all', label: 'All Sections' }, ...['A', 'B', 'C'].map((s) => ({ value: s, label: `Section ${s}` }))]} />
+                <Select value={historySection} onChange={setHistorySection} options={[{ value: 'all', label: 'All Sections' }, ...historySectionOptions.map((s) => ({ value: s, label: `Section ${s}` }))]} />
               </div>
             </div>
           </Card>
@@ -489,7 +507,7 @@ export function AttendancePage() {
       {confirming && (
         <SubmitConfirm
           date={date}
-          className={className}
+          className={activeClass}
           section={activeSection}
           counts={counts}
           onCancel={() => setConfirming(false)}
