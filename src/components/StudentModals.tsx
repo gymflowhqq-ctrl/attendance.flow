@@ -91,22 +91,37 @@ export function AddStudentModal({ onClose }: { onClose: (saved: boolean) => void
   const { students, addStudent, classes } = useApp();
   const [form, setForm] = useState<StudentRecordInput>(EMPTY_FORM);
   const [errors, setErrors] = useState<RecordErrors>({});
+  const [saveError, setSaveError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
+    setSaveError('');
     const rolls = new Set(students.map((s) => s.rollNumber));
     const e = validateStudentRecord(form, rolls, classes);
     setErrors(e);
     if (hasErrors(e)) return;
-    addStudent({ ...form, rollNumber: form.rollNumber.trim(), name: form.name.trim() });
-    onClose(true);
+    setBusy(true);
+    try {
+      await addStudent({ ...form, rollNumber: form.rollNumber.trim(), name: form.name.trim() });
+      onClose(true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the student. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <ModalShell title="New Student Admission" onClose={() => onClose(false)}>
       <StudentFormFields form={form} setForm={setForm} errors={errors} classes={classes} />
+      {saveError && (
+        <p className="mt-3 flex items-start gap-1 text-xs text-red-600">
+          <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" /> {saveError}
+        </p>
+      )}
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="secondary" onClick={() => onClose(false)}>Cancel</Button>
-        <Button onClick={submit}>Save Student</Button>
+        <Button onClick={() => void submit()} disabled={busy}>{busy ? 'Saving…' : 'Save Student'}</Button>
       </div>
     </ModalShell>
   );

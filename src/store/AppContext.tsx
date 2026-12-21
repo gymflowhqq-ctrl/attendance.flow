@@ -87,7 +87,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await api.loadDirectory();
       const today = localDateKey();
       const [studentRows, staffRows, marks, sessionRows, jobRows, feeRows, settingsRow] = await Promise.all([
-        api.listStudents(),
+        // The student list is the core of the page — retry once so a single
+        // dropped proxy connection doesn't blank the roster.
+        (async () => {
+          try {
+            return await api.listStudents();
+          } catch (e) {
+            if (e instanceof ApiError && e.status === 401) throw e;
+            return await api.listStudents();
+          }
+        })(),
         safe(() => api.listStaff(), [] as StaffMember[]),
         safe(() => api.listMarks(today), {} as Record<string, AttendanceMark>),
         safe(() => api.listSessions(today), [] as AttendanceSession[]),
