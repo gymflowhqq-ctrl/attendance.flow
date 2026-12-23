@@ -3,7 +3,7 @@ import { X, AlertCircle, CheckCircle2, FileUp, Download, FileText } from 'lucide
 import { Button, Input, Select } from './ui';
 import { useApp } from '../store/AppContext';
 import { useAuth } from '../auth/AuthContext';
-import { canManageStudents } from '../auth/permissions';
+import { canManageStudents, canVerifyFees } from '../auth/permissions';
 import type { ClassInfo } from '../types';
 import { validateStudentRecord, hasErrors, type StudentRecordInput, type RecordErrors } from '../utils/studentValidation';
 import { parseCsv, CSV_TEMPLATE_HEADERS, downloadCsvTemplate } from '../utils/csv';
@@ -160,13 +160,15 @@ export function EditStudentModal({ student, onClose }: { student: { id: string }
 }
 
 export function ViewStudentModal({ studentId, onEdit, onClose }: { studentId: string; onEdit: () => void; onClose: () => void }) {
-  const { students, callJobs } = useApp();
+  const { students, callJobs, fees } = useApp();
   const { user } = useAuth();
   const canManage = canManageStudents(user?.role ?? 'Attendance Tracker');
+  const canVerify = canVerifyFees(user?.role ?? 'Attendance Tracker');
   const s = students.find((x) => x.id === studentId);
   if (!s) return null;
 
   const callJob = callJobs.find((j) => j.studentId === s.id);
+  const fee = fees.find((f) => f.studentId === s.id && f.feeMonth === new Date().toISOString().slice(0, 7));
 
   return (
     <ModalShell title="Student Details" onClose={onClose}>
@@ -185,6 +187,7 @@ export function ViewStudentModal({ studentId, onEdit, onClose }: { studentId: st
           ['Parent Phone', s.parentPhone || '—'],
           ['Status', s.status === 'active' ? 'Active' : 'Inactive'],
           ['Open parent-call job', callJob ? `${callJob.status} (${callJob.attempts} attempts)` : 'None'],
+          ['This month\'s fee', fee ? (fee.status === 'paid' ? `Paid${fee.paidByName ? ` · verified by ${fee.paidByName}` : ''}` : 'Not paid') : 'No record'],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-slate-50 px-4 py-3">
             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{k}</dt>

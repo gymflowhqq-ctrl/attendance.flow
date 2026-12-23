@@ -71,11 +71,12 @@ const routes: RouteDef[] = [
   // Analytics — aggregated attendance + call statistics (all staff roles may read)
   { method: 'GET', pattern: /^\/api\/analytics$/, handler: analytics, roles: ALL_ROLES },
 
-  // Monthly fees — all roles read; only admins create/verify (trackers view only)
+  // Monthly fees — all roles read; admins create/edit; admins and attendance
+  // trackers may mark a fee paid (verify only — no other admin powers)
   { method: 'GET', pattern: /^\/api\/fees$/, handler: listFees, roles: ALL_ROLES },
   { method: 'POST', pattern: /^\/api\/fees\/generate$/, handler: generateFees, roles: ADMIN_ONLY },
   { method: 'PATCH', pattern: /^\/api\/fees\/(?<id>[\w-]+)$/, handler: updateFee, roles: ADMIN_ONLY },
-  { method: 'PUT', pattern: /^\/api\/fees\/(?<id>[\w-]+)\/verify$/, handler: verifyFee, roles: ADMIN_ONLY },
+  { method: 'PUT', pattern: /^\/api\/fees\/(?<id>[\w-]+)\/verify$/, handler: verifyFee, roles: TRACKER_ONLY },
 
   // Class/section archiving — admin only; soft archive, never delete
   { method: 'PUT', pattern: /^\/api\/classes\/(?<id>[\w-]+)\/archive$/, handler: archiveClass, roles: ADMIN_ONLY },
@@ -492,6 +493,8 @@ async function updateFee({ request, db, user, params }: RequestContext): Promise
 async function verifyFee({ request, db, user, params }: RequestContext): Promise<Response> {
   const fee = await db.getFee(params.id);
   if (!fee) return errorResponse('Fee record not found', 404);
+  // Duplicate-payment guard: a paid record is immutable from the verify route.
+  if (fee.status === 'paid') return errorResponse('This fee has already been marked as paid', 409);
   const body = await readJson<VerifyPayload>(request);
   const slip = isNonEmptyString(body?.slip_reference) ? body.slip_reference.trim() : fee.slip_reference;
 

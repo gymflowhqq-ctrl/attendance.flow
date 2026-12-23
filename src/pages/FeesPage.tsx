@@ -6,7 +6,7 @@ import { Button, Card, CardHeader, EmptyState, Input, Select, TableWrap, Td, Th 
 import { PageHeader } from '../components/Sidebar';
 import { useApp } from '../store/AppContext';
 import { useAuth } from '../auth/AuthContext';
-import { canManageFees } from '../auth/permissions';
+import { canManageFees, canVerifyFees } from '../auth/permissions';
 import type { FeeStatus } from '../types';
 
 function localMonth(d: Date = new Date()): string {
@@ -74,6 +74,7 @@ export function FeesPage() {
   const { fees, classes, generateFees, loading, error, offline, refresh } = useApp();
   const { user } = useAuth();
   const canManage = canManageFees(user?.role ?? 'Attendance Tracker');
+  const canVerify = canVerifyFees(user?.role ?? 'Attendance Tracker');
 
   const [monthFilter, setMonthFilter] = useState(localMonth());
   const [search, setSearch] = useState('');
@@ -133,10 +134,10 @@ export function FeesPage() {
         subtitle="Per-student monthly fee records with paid / not-paid tracking and verification."
       />
 
-      {!canManage && (
+      {!canVerify && (
         <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>You have read-only access to fee status. Payment verification is performed by an Administrator.</p>
+          <p>You have read-only access to fee status. Payment verification is performed by an Administrator or Attendance Tracker.</p>
         </div>
       )}
 
@@ -219,7 +220,7 @@ export function FeesPage() {
                 <Th>Due</Th>
                 <Th>Status</Th>
                 <Th>Verified By</Th>
-                {canManage && <Th className="text-right">Action</Th>}
+                {canVerify && <Th className="text-right">Action</Th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -239,7 +240,7 @@ export function FeesPage() {
                       ? <span className="text-xs text-slate-600">{f.paidByName ?? '—'}{f.paidAt ? ` · ${f.paidAt.slice(0, 10)}` : ''}</span>
                       : <span className="text-xs text-slate-400">—</span>}
                   </Td>
-                  {canManage && (
+                  {canVerify && (
                     <Td className="text-right">
                       {f.status === 'not_paid' ? (
                         <Button

@@ -42,5 +42,8 @@ export const canManageCalls = (role: StaffRole) =>
   role === 'Administrator' || role === 'Call Centre Operator';
 export const canManageStaff = (role: StaffRole) => role === 'Administrator';
 export const canManageSettings = (role: StaffRole) => role === 'Administrator';
-// Fee verification is admin-only; trackers and operators can view status.
+// Fee verification (marking a monthly fee paid) is allowed for administrators
+// and attendance trackers; fee generation/editing stays admin-only.
 export const canManageFees = (role: StaffRole) => role === 'Administrator';
+export const canVerifyFees = (role: StaffRole) =>
+  role === 'Administrator' || role === 'Attendance Tracker';

@@ -4,7 +4,7 @@ import { AttendanceToggle, Button, Card, CardHeader, EmptyState, Select, StatusB
 import { PageHeader } from '../components/Sidebar';
 import { useApp } from '../store/AppContext';
 import { useAuth } from '../auth/AuthContext';
-import { canManageFees } from '../auth/permissions';
+import { canVerifyFees } from '../auth/permissions';
 import type { AttendanceMark, Student } from '../types';
 
 type Tab = 'mark' | 'quick' | 'history';
@@ -53,7 +53,7 @@ function SubmitConfirm({ date, className, section, counts, onCancel, onConfirm }
 export function AttendancePage() {
   const { students, classes, attendance, sessions, settings, today, fees, setMark, markAllForGroup, isSessionSubmitted, submitSession, verifyFee } = useApp();
   const { user } = useAuth();
-  const canVerifyFees = canManageFees(user?.role ?? 'Attendance Tracker');
+  const canVerify = canVerifyFees(user?.role ?? 'Attendance Tracker');
   const [tab, setTab] = useState<Tab>('mark');
   const [date, setDate] = useState(today);
   // No hardcoded defaults: the selection starts empty and fills from the live
@@ -319,7 +319,7 @@ export function AttendancePage() {
                             <span className="text-xs text-slate-400">No record</span>
                           ) : feeStatusByStudent.get(s.id)!.status === 'paid' ? (
                             <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Paid</span>
-                          ) : canVerifyFees ? (
+                          ) : canVerify ? (
                             <button
                               type="button"
                               disabled={feeBusyId === s.id}
