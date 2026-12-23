@@ -38,9 +38,16 @@ function StaffFormModal({ existing, onClose }: { existing?: StaffMember; onClose
     email: existing?.email ?? '',
     phone: existing?.phone ?? '',
   });
-  const [errors, setErrors] = useState<Partial<Record<'name' | 'role' | 'email' | 'phone', string>>>({});
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Partial<Record<'name' | 'role' | 'email' | 'phone' | 'password', string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-  const submit = () => {
+  // Mirrors the Worker's rule: at least 10 characters with letters and digits.
+  const passwordOk = (v: string) => v.length >= 10 && /[a-zA-Z]/.test(v) && /\d/.test(v);
+
+  const submit = async () => {
+    setSaveError('');
     const e: typeof errors = {};
     if (!form.name.trim()) e.name = 'Name is required.';
     if (!form.email.trim()) e.email = 'Email is required (this is the login).';
@@ -48,11 +55,28 @@ function StaffFormModal({ existing, onClose }: { existing?: StaffMember; onClose
     else if (staff.some((s) => s.email.toLowerCase() === form.email.trim().toLowerCase() && s.id !== existing?.id))
       e.email = 'Another account already uses this email.';
     if (!form.phone.trim()) e.phone = 'Phone is required.';
+    if (!existing) {
+      if (!password) e.password = 'Set a starting password for this account.';
+      else if (!passwordOk(password)) e.password = 'At least 10 characters, with letters and digits.';
+    }
     setErrors(e);
     if (Object.values(e).some(Boolean)) return;
-    if (existing) updateStaff(existing.id, { name: form.name.trim(), role: form.role, email: form.email.trim(), phone: form.phone.trim() });
-    else addStaff({ ...form, name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), status: 'active' });
-    onClose(true);
+    setBusy(true);
+    try {
+      if (existing) {
+        await updateStaff(existing.id, { name: form.name.trim(), role: form.role, email: form.email.trim(), phone: form.phone.trim() });
+      } else {
+        await addStaff(
+          { ...form, name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), status: 'active' },
+          password
+        );
+      }
+      onClose(true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the account.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -86,12 +110,27 @@ function StaffFormModal({ existing, onClose }: { existing?: StaffMember; onClose
               <label className="mb-1 block text-xs font-semibold text-slate-600">Login Email <span className="text-red-500">*</span></label>
               <Input value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="name@academyflow.io" />
               {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
-              <p className="mt-1 text-xs text-slate-400">A starting password is generated automatically; administrators can reset it.</p>
             </div>
+            {!existing && (
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Set Password <span className="text-red-500">*</span></label>
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="At least 10 characters, letters and digits"
+                />
+                {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
+                <p className="mt-1 text-xs text-slate-400">
+                  This is the password the new staff member uses to sign in with the email above. It is stored only as a secure hash and is never shown again.
+                </p>
+              </div>
+            )}
           </div>
+          {saveError && <p className="mt-3 text-xs text-red-600">{saveError}</p>}
           <div className="mt-6 flex justify-end gap-3">
             <Button variant="secondary" onClick={() => onClose(false)}>Cancel</Button>
-            <Button onClick={submit}>{existing ? 'Save Changes' : 'Add Account'}</Button>
+            <Button onClick={() => void submit()} disabled={busy}>{busy ? 'Saving…' : existing ? 'Save Changes' : 'Add Account'}</Button>
           </div>
         </div>
       </div>
@@ -212,7 +251,7 @@ export function StaffPage() {
       </Card>
 
       {modal?.kind === 'add' && (
-        <StaffFormModal onClose={(saved) => { setModal(null); if (saved) showToast('Staff account created. Share the generated password so they can sign in.'); }} />
+        <StaffFormModal onClose={(saved) => { setModal(null); if (saved) showToast('Staff account created. Share the password you set so they can sign in.'); }} />
       )}
       {modal?.kind === 'edit' && (
         <StaffFormModal existing={modal.member} onClose={(saved) => { setModal(null); if (saved) showToast('Staff account updated.'); }} />

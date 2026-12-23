@@ -3,6 +3,8 @@ import { CheckCheck, Save, History, ClipboardCheck, AlertTriangle, CheckCircle2,
 import { AttendanceToggle, Button, Card, CardHeader, EmptyState, Select, StatusBadge, TableWrap, Td, Th } from '../components/ui';
 import { PageHeader } from '../components/Sidebar';
 import { useApp } from '../store/AppContext';
+import { useAuth } from '../auth/AuthContext';
+import { canManageFees } from '../auth/permissions';
 import type { AttendanceMark, Student } from '../types';
 
 type Tab = 'mark' | 'quick' | 'history';
@@ -49,7 +51,9 @@ function SubmitConfirm({ date, className, section, counts, onCancel, onConfirm }
 }
 
 export function AttendancePage() {
-  const { students, classes, attendance, sessions, settings, today, fees, setMark, markAllForGroup, isSessionSubmitted, submitSession } = useApp();
+  const { students, classes, attendance, sessions, settings, today, fees, setMark, markAllForGroup, isSessionSubmitted, submitSession, verifyFee } = useApp();
+  const { user } = useAuth();
+  const canVerifyFees = canManageFees(user?.role ?? 'Attendance Tracker');
   const [tab, setTab] = useState<Tab>('mark');
   const [date, setDate] = useState(today);
   // No hardcoded defaults: the selection starts empty and fills from the live
@@ -105,13 +109,31 @@ export function AttendancePage() {
   const submitted = isSessionSubmitted(date, activeClass, activeSection);
   const rosterIds = roster.map((r) => r.id);
 
-  // Current month's fee status per student, shown alongside marking.
+  // Current month's fee status per student, shown alongside marking. The id is
+  // kept so admins can mark a fee paid from this page via the existing API.
   const feeMonthKey = date.slice(0, 7);
   const feeStatusByStudent = useMemo(() => {
-    const map = new Map<string, 'not_paid' | 'paid'>();
-    for (const f of fees) if (f.feeMonth === feeMonthKey) map.set(f.studentId, f.status);
+    const map = new Map<string, { status: 'not_paid' | 'paid'; feeId: string }>();
+    for (const f of fees) if (f.feeMonth === feeMonthKey) map.set(f.studentId, { status: f.status, feeId: f.id });
     return map;
   }, [fees, feeMonthKey]);
+
+  const [feeBusyId, setFeeBusyId] = useState<string | null>(null);
+  const [feeError, setFeeError] = useState('');
+
+  const markFeePaid = async (student: Student) => {
+    const entry = feeStatusByStudent.get(student.id);
+    if (!entry || entry.status === 'paid' || feeBusyId) return; // no record or already paid — no duplicates
+    setFeeBusyId(student.id);
+    setFeeError('');
+    try {
+      await verifyFee(entry.feeId);
+    } catch (e) {
+      setFeeError(e instanceof Error ? e.message : 'Could not mark the fee as paid.');
+    } finally {
+      setFeeBusyId(null);
+    }
+  };
 
   const filteredSessions = useMemo(() => {
     return sessions
@@ -293,12 +315,22 @@ export function AttendancePage() {
                         <Td className="font-mono text-xs">{s.rollNumber}</Td>
                         <Td className="font-medium text-slate-900">{s.name}</Td>
                         <Td>
-                          {feeStatusByStudent.has(s.id) ? (
-                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${feeStatusByStudent.get(s.id) === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                              {feeStatusByStudent.get(s.id) === 'paid' ? 'Paid' : 'Not Paid'}
-                            </span>
-                          ) : (
+                          {!feeStatusByStudent.has(s.id) ? (
                             <span className="text-xs text-slate-400">No record</span>
+                          ) : feeStatusByStudent.get(s.id)!.status === 'paid' ? (
+                            <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Paid</span>
+                          ) : canVerifyFees ? (
+                            <button
+                              type="button"
+                              disabled={feeBusyId === s.id}
+                              onClick={() => void markFeePaid(s)}
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20 hover:bg-amber-100 disabled:opacity-50"
+                              title="Mark this month's fee as paid (Administrator)"
+                            >
+                              {feeBusyId === s.id ? 'Saving…' : 'Not Paid · Mark Paid'}
+                            </button>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Not Paid</span>
                           )}
                         </Td>
                         <Td><StatusBadge status={mark ?? 'unmarked'} /></Td>
@@ -502,6 +534,10 @@ export function AttendancePage() {
             )}
           </Card>
         </>
+      )}
+
+      {feeError && (
+        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{feeError}</div>
       )}
 
       {confirming && (

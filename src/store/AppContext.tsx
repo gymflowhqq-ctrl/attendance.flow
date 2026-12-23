@@ -38,7 +38,7 @@ interface AppState {
   addNote: (jobId: string, note: string) => Promise<void>;
   updateSettings: (s: Partial<AppSettings>) => Promise<void>;
   getMark: (date: string, studentId: string) => AttendanceMark | undefined;
-  addStaff: (s: Omit<StaffMember, 'id'>) => Promise<void>;
+  addStaff: (s: Omit<StaffMember, 'id'>, password?: string) => Promise<void>;
   updateStaff: (id: string, s: Partial<Omit<StaffMember, 'id'>>) => Promise<void>;
   setStaffStatus: (id: string, status: StaffMember['status']) => Promise<void>;
   generateFees: (month: string, amountCents: number, dueDate: string, scope?: { classId?: string; sectionId?: string }) => Promise<number>;
@@ -291,11 +291,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await api.updateSettings(next);
       }),
       getMark: (date, studentId) => attendance[keyFor(date, studentId)],
-      addStaff: (s) => applyOptimistic(async () => {
-        // Password provisioning is a separate admin action; new staff get a
-        // generated placeholder they must reset via an administrator.
-        const generated = `Academy-${Math.random().toString(36).slice(2, 10)}1`;
-        await api.createStaff({ ...s, password: generated });
+      addStaff: (s, password) => applyOptimistic(async () => {
+        // Admin-provided password when given; otherwise a generated placeholder
+        // the admin must reset. Hashing happens server-side either way.
+        await api.createStaff({ ...s, password: password ?? `Academy-${Math.random().toString(36).slice(2, 10)}1` });
         await refresh();
       }),
       updateStaff: (id, s) => applyOptimistic(async () => {
