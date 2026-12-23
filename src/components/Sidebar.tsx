@@ -112,14 +112,24 @@ export function Sidebar({ active, onNavigate }: { active: PageId; onNavigate: (i
           </div>
           <span className="text-sm font-bold text-white">AcademyFlow</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="rounded-lg p-2 text-slate-300 hover:bg-slate-800"
-          aria-label="Open navigation"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200"
+            aria-label="Logout"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="rounded-lg p-2 text-slate-300 hover:bg-slate-800"
+            aria-label="Open navigation"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {/* Mobile drawer */}
