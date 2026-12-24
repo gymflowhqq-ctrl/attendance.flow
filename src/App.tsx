@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, CircleUser, LogOut, ShieldAlert } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
-import { AppProvider } from './store/AppContext';
+import { AppProvider, useApp } from './store/AppContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { LoginPage } from './auth/LoginPage';
 import { canViewPage, type PageId } from './auth/permissions';
@@ -70,8 +70,21 @@ function AccessDenied({ pageRole }: { pageRole: string }) {
 
 function AppShell() {
   const { user, logout } = useAuth();
+  const { refresh } = useApp();
   const [active, setActive] = useState<PageId>('dashboard');
   const Page = PAGES[active] ?? DashboardPage;
+
+  // Fetch fresh data from the Worker as soon as a session starts or a different
+  // staff member signs in, so no role sees the previous session's stale rows.
+  const lastUserIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (user && user.id !== lastUserIdRef.current) {
+      lastUserIdRef.current = user.id;
+      void refresh();
+    } else if (!user) {
+      lastUserIdRef.current = null;
+    }
+  }, [user, refresh]);
 
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {

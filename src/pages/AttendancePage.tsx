@@ -37,7 +37,7 @@ function SubmitConfirm({ date, className, section, counts, onCancel, onConfirm }
             </div>
             <p className="mt-3 text-xs text-slate-500">
               Once submitted, marks are locked for this class, section, and date. Students recorded as absent
-              become absence candidates for verification after the deadline — their status is not final until verified.
+              become Absent Candidates for verification immediately — their status is not final until verified.
             </p>
           </div>
         </div>
@@ -351,10 +351,10 @@ export function AttendancePage() {
             {submitted ? (
               <div className="flex items-start gap-2 border-t border-slate-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>
+                <p className="mt-0.5 text-xs text-slate-500">
                   Attendance for {activeClass} · Section {activeSection} on {date} is submitted and locked.
-                  Students recorded as absent are now <span className="font-semibold">Absent Candidates</span> only;
-                  they enter the verification queue after the configured deadline ({settings.attendanceDeadline} + {settings.deadlineGraceMinutes} min grace).
+                  Students recorded as absent are <span className="font-semibold">Absent Candidates</span> and are
+                  available for verification immediately; only verified absences become parent call jobs.
                 </p>
               </div>
             ) : counts.unmarked > 0 ? (

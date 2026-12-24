@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ShieldCheck, UserCheck, UserX, Info, Clock, History } from 'lucide-react';
+import { ShieldCheck, UserCheck, UserX, Info, History } from 'lucide-react';
 import { Button, Card, EmptyState, Select, StatusBadge, TableWrap, Td, Th, VerificationBadge } from '../components/ui';
 import { PageHeader } from '../components/Sidebar';
 import { useApp } from '../store/AppContext';
-import { deadlineHasPassed } from '../utils/attendance';
 import type { VerificationStatus } from '../types';
 
 export function VerificationPage() {
-  const { students, attendance, verifications, setVerification, settings, today } = useApp();
+  const { students, attendance, verifications, setVerification, today } = useApp();
   const [className, setClassName] = useState('all');
 
   // Candidates: students marked 'absent' (Absent Candidates) by attendance staff.
-  // After the configured deadline they await classroom verification.
+  // Available for verification immediately after attendance is submitted —
+  // no time-based restriction.
   const allCandidates = useMemo(
     () =>
       students
@@ -19,8 +19,6 @@ export function VerificationPage() {
         .sort((a, b) => a.rollNumber.localeCompare(b.rollNumber)),
     [students, attendance]
   );
-
-  const deadlinePassed = deadlineHasPassed(today, settings);
 
   const candidates = useMemo(
     () => allCandidates.filter((s) => className === 'all' || s.className === className),
@@ -49,9 +47,7 @@ export function VerificationPage() {
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
           Attendance staff mark students as <span className="font-semibold">Absent Candidates</span> — this is never treated as a
-          final absence. {deadlinePassed
-            ? <>The attendance deadline ({settings.attendanceDeadline} + {settings.deadlineGraceMinutes} min grace) has passed for today, so all candidates are now in the queue.</>
-            : <>The queue activates after today's deadline of {settings.attendanceDeadline} + {settings.deadlineGraceMinutes} min grace.</>}
+          final absence. Candidates are available for verification immediately, at any time of day.
           {' '}Only <span className="font-semibold">Verified Absent</span> students become parent call jobs.
         </p>
       </div>
@@ -84,8 +80,8 @@ export function VerificationPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             Verification Queue
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${deadlinePassed ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-slate-100 text-slate-600 ring-slate-500/20'}`}>
-              <Clock className="h-3 w-3" /> {deadlinePassed ? 'Deadline passed — queue active' : 'Before deadline — queue pending'}
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+              <ShieldCheck className="h-3 w-3" /> Queue active
             </span>
           </h3>
           <div className="w-48">
